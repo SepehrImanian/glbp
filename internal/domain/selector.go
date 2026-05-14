@@ -17,6 +17,7 @@ func (r *RoundRobinSelector) Select(f []Forwarder) *Forwarder {
 	if len(f) == 0 {
 		return nil
 	}
-	r.idx = (r.idx + 1) % len(f)
-	return &f[r.idx]
+	pick := r.idx % len(f)
+	r.idx++
+	return &f[pick]
 }

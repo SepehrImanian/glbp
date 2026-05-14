@@ -1,6 +1,8 @@
 package repo
 
 import (
+	"fmt"
+	"net"
 	"sync"
 	"time"
 
@@ -10,14 +12,23 @@ import (
 type Memory struct {
 	mu    sync.Mutex
 	peers map[string]domain.Peer
-	fwds  map[uint8]domain.Forwarder
+	// Forwarders are keyed by owner IP and ID so different routers can use the same forwarder ID.
+	fwds map[string]domain.Forwarder
 }
 
 func NewMemory() *Memory {
 	return &Memory{
 		peers: make(map[string]domain.Peer),
-		fwds:  make(map[uint8]domain.Forwarder),
+		fwds:  make(map[string]domain.Forwarder),
 	}
+}
+
+func forwarderKey(owner net.IP, id uint8) string {
+	ip := owner.To4()
+	if ip == nil {
+		return fmt.Sprintf("invalid/%d", id)
+	}
+	return ip.String() + "/" + fmt.Sprint(int(id))
 }
 
 func (m *Memory) UpsertPeer(p domain.Peer) {
@@ -41,7 +52,7 @@ func (m *Memory) ListPeers(now time.Time, hold time.Duration) []domain.Peer {
 func (m *Memory) UpsertForwarder(f domain.Forwarder) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.fwds[f.ID] = f
+	m.fwds[forwarderKey(f.OwnerIP, f.ID)] = f
 }
 
 func (m *Memory) ListForwarders(now time.Time, hold time.Duration) []domain.Forwarder {
@@ -64,9 +75,9 @@ func (m *Memory) RemoveStale(now time.Time, hold time.Duration) {
 			delete(m.peers, k)
 		}
 	}
-	for id, f := range m.fwds {
+	for k, f := range m.fwds {
 		if now.Sub(f.LastSeen) > hold {
-			delete(m.fwds, id)
+			delete(m.fwds, k)
 		}
 	}
 }
